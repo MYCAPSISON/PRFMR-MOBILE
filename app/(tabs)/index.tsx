@@ -3,6 +3,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, Pressable, StyleSheet,
   TextInput, ActivityIndicator, Modal, Alert, FlatList, Image, Dimensions,
   KeyboardAvoidingView, Platform, Keyboard,
+  Linking,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -10,9 +11,9 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format, addDays, subDays, subWeeks } from "date-fns";
-import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useColors } from "@/hooks/useColors";
-import { useAuth } from "@/context/AuthContext";
+import { isOnboardingComplete, useAuth } from "@/context/AuthContext";
 import { ApiError, apiFetch } from "@/lib/api";
 import { calculateWeightCutPlan } from "@/lib/weightCutPlan";
 import { useRouter } from "expo-router";
@@ -5158,12 +5159,19 @@ function CurrentWeightCard({ date }: { date: string }) {
 export default function DashboardScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { user } = useAuth();
+  const { user, loginPromptId, consumeLoginPrompt } = useAuth();
   const qc = useQueryClient();
   const { showToast } = useToast();
   const scrollRef = useRef<ScrollView>(null);
   const [selectedDate, setSelectedDate] = useState(format(new Date(), "yyyy-MM-dd"));
   const [showCalPicker, setShowCalPicker] = useState(false);
+  const [showDiscordInvite, setShowDiscordInvite] = useState(false);
+
+  useEffect(() => {
+    if (!loginPromptId) return;
+    if (isOnboardingComplete(user)) setShowDiscordInvite(true);
+    consumeLoginPrompt();
+  }, [consumeLoginPrompt, loginPromptId, user]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -5456,6 +5464,65 @@ export default function DashboardScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Shown once after each explicit login for fully onboarded users. */}
+      <Modal
+        visible={showDiscordInvite}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDiscordInvite(false)}
+      >
+        <Pressable style={styles.discordBackdrop} onPress={() => setShowDiscordInvite(false)}>
+          <Pressable style={styles.discordCard} onPress={(event) => event.stopPropagation()}>
+            <TouchableOpacity
+              accessibilityLabel="Dismiss Discord invitation"
+              onPress={() => setShowDiscordInvite(false)}
+              style={styles.discordClose}
+            >
+              <Feather name="x" size={22} color="#a5adcb" />
+            </TouchableOpacity>
+
+            <View style={styles.discordGraphic}>
+              <View style={styles.discordGlowLarge} />
+              <View style={styles.discordGlowSmall} />
+              <View style={styles.discordIconCircle}>
+                <Ionicons name="logo-discord" size={58} color="#fff" />
+              </View>
+              <View style={[styles.discordBubble, { left: 24, top: 29 }]}>
+                <Feather name="message-circle" size={15} color="#fff" />
+              </View>
+              <View style={[styles.discordBubble, { right: 26, bottom: 25 }]}>
+                <Feather name="users" size={15} color="#fff" />
+              </View>
+            </View>
+
+            <Text style={styles.discordEyebrow}>PRFMR COMMUNITY</Text>
+            <Text style={styles.discordTitle}>Join us on Discord</Text>
+            <Text style={styles.discordBody}>
+              Meet other fighters, share your progress and help shape what PRFMR builds next.
+            </Text>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={styles.discordJoinButton}
+              onPress={() => {
+                setShowDiscordInvite(false);
+                void Linking.openURL("https://app.prfmr.link/discord").catch(() => {
+                  Alert.alert("Could not open Discord", "Please visit app.prfmr.link/discord in your browser.");
+                });
+              }}
+            >
+              <Ionicons name="logo-discord" size={22} color="#fff" />
+              <Text style={styles.discordJoinText}>Join the PRFMR Discord</Text>
+              <Feather name="external-link" size={17} color="#fff" />
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => setShowDiscordInvite(false)} style={styles.discordLaterButton}>
+              <Text style={styles.discordLaterText}>Maybe later</Text>
+            </TouchableOpacity>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       {/* Calendar Date Picker Modal */}
       <Modal visible={showCalPicker} animationType="fade" transparent onRequestClose={() => setShowCalPicker(false)}>
         <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center", padding: 24 }}
@@ -5614,6 +5681,21 @@ export default function DashboardScreen() {
 // ─────────────────────────────────────────
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  discordBackdrop: { flex: 1, backgroundColor: "rgba(3,5,12,0.82)", justifyContent: "center", paddingHorizontal: 22 },
+  discordCard: { width: "100%", maxWidth: 390, alignSelf: "center", overflow: "hidden", borderRadius: 24, borderWidth: 1.2, borderColor: "rgba(255,255,255,0.22)", backgroundColor: "#111522", paddingHorizontal: 22, paddingTop: 22, paddingBottom: 18, alignItems: "center" },
+  discordClose: { position: "absolute", top: 13, right: 13, width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.07)", alignItems: "center", justifyContent: "center", zIndex: 10 },
+  discordGraphic: { width: "100%", height: 172, alignItems: "center", justifyContent: "center", marginBottom: 5 },
+  discordGlowLarge: { position: "absolute", width: 210, height: 210, borderRadius: 105, backgroundColor: "rgba(88,101,242,0.17)" },
+  discordGlowSmall: { position: "absolute", width: 145, height: 145, borderRadius: 73, backgroundColor: "rgba(88,101,242,0.23)" },
+  discordIconCircle: { width: 104, height: 104, borderRadius: 52, backgroundColor: "#5865F2", borderWidth: 2, borderColor: "rgba(255,255,255,0.55)", alignItems: "center", justifyContent: "center", shadowColor: "#5865F2", shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 8 }, elevation: 12 },
+  discordBubble: { position: "absolute", width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(88,101,242,0.78)", borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", alignItems: "center", justifyContent: "center" },
+  discordEyebrow: { color: "#8f9aff", fontSize: 10, lineHeight: 14, letterSpacing: 1.5, fontWeight: "800", fontFamily: "Inter_700Bold", marginBottom: 7 },
+  discordTitle: { color: "#f6f8fb", fontSize: 26, lineHeight: 32, textAlign: "center", fontWeight: "800", fontFamily: "Inter_700Bold" },
+  discordBody: { color: "#a5adbf", fontSize: 14, lineHeight: 21, textAlign: "center", fontFamily: "Inter_400Regular", marginTop: 9, marginBottom: 20, paddingHorizontal: 6 },
+  discordJoinButton: { width: "100%", minHeight: 54, borderRadius: 13, borderWidth: 1.4, borderColor: "#fff", backgroundColor: "#5865F2", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, paddingHorizontal: 14 },
+  discordJoinText: { color: "#fff", flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: "700", fontFamily: "Inter_700Bold" },
+  discordLaterButton: { paddingHorizontal: 20, paddingTop: 15, paddingBottom: 4 },
+  discordLaterText: { color: "#8791a3", fontSize: 13, fontFamily: "Inter_500Medium" },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", paddingHorizontal: 18, paddingTop: 20, paddingBottom: 18, borderBottomWidth: 1 },
   logo: { fontSize: 18, fontWeight: "900", letterSpacing: 3 },
   dashboardListPad: { paddingBottom: 0 },

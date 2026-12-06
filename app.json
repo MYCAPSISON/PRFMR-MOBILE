@@ -2,7 +2,7 @@
   "expo": {
     "name": "PRFMR",
     "slug": "prfmr-mobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./attached_assets/assets/images/app-icon.png",
     "scheme": "prfmr-mobile",

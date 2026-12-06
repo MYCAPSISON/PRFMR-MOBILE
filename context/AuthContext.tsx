@@ -44,10 +44,13 @@ interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  loginPromptId: number | null;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, username: string, password: string, inviteCode: string) => Promise<void>;
   logout: () => Promise<void>;
-  refetchUser: () => Promise<void>;
+  refetchUser: () => Promise<User | null>;
+  markSuccessfulLogin: (profile: User | null) => void;
+  consumeLoginPrompt: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,15 +58,25 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loginPromptId, setLoginPromptId] = useState<number | null>(null);
 
   const fetchUser = useCallback(async () => {
     try {
       const data = await apiFetch<User>("/user/me");
-      setUser({ ...data, isFounding: data.isFounding ?? data.is_founding ?? false });
+      const profile = { ...data, isFounding: data.isFounding ?? data.is_founding ?? false };
+      setUser(profile);
+      return profile;
     } catch {
       setUser(null);
+      return null;
     }
   }, []);
+
+  const markSuccessfulLogin = useCallback((profile: User | null) => {
+    setLoginPromptId(isOnboardingComplete(profile) ? Date.now() : null);
+  }, []);
+
+  const consumeLoginPrompt = useCallback(() => setLoginPromptId(null), []);
 
   // On app start: restore saved cookies from secure storage, then check auth
   useEffect(() => {
@@ -105,8 +118,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // (id, email, username, emailVerified) and is missing onboardingComplete
     // and other profile fields. Using it directly made already-onboarded
     // users get bounced back into the onboarding wizard on every login.
-    await fetchUser();
-  }, [fetchUser]);
+    const profile = await fetchUser();
+    markSuccessfulLogin(profile);
+  }, [fetchUser, markSuccessfulLogin]);
 
   const register = useCallback(async (email: string, username: string, password: string, inviteCode: string) => {
     await apiFetch<{ user: User }>("/auth/register", {
@@ -122,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // route before the RevenueCat and server logout requests can emit an
     // intermediate "not entitled" state for the old account.
     setUser(null);
+    setLoginPromptId(null);
     queryClient.clear();
     try {
       await Promise.all([
@@ -140,10 +155,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         isLoading,
         isAuthenticated: !!user,
+        loginPromptId,
         login,
         register,
         logout,
         refetchUser: fetchUser,
+        markSuccessfulLogin,
+        consumeLoginPrompt,
       }}
     >
       {children}

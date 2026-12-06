@@ -52,7 +52,7 @@ function socialErrorMessage(provider: "Google" | "Apple", reason: unknown): stri
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { login, refetchUser } = useAuth();
+  const { login, refetchUser, markSuccessfulLogin } = useAuth();
   const params = useLocalSearchParams<{ error?: string }>();
 
   const [identifier, setIdentifier] = useState("");
@@ -122,7 +122,8 @@ export default function LoginScreen() {
       const idToken = response.data.idToken;
       if (!idToken) throw new Error("Google returned no identity token.");
       await loginWithGoogleToken(idToken);
-      await refetchUser();
+      const profile = await refetchUser();
+      markSuccessfulLogin(profile);
     } catch (reason) {
       setError(socialErrorMessage("Google", reason));
     } finally {
@@ -157,7 +158,8 @@ export default function LoginScreen() {
         } : undefined,
         email: credential.email ?? undefined,
       });
-      await refetchUser();
+      const profile = await refetchUser();
+      markSuccessfulLogin(profile);
     } catch (reason) {
       if (reason && typeof reason === "object" && "code" in reason && reason.code === "ERR_REQUEST_CANCELED") return;
       setError(socialErrorMessage("Apple", reason));
